@@ -125,6 +125,15 @@ def generate_report(prepared_report):
 		create_json_gz_file(result, instance.doctype, instance.name, instance.report_name)
 
 		instance.status = "Completed"
+		frappe.get_doc({
+			"doctype": "Notification Log",
+			"subject": f"Report {instance.report_name} generated",
+			"for_user": instance.owner,
+			"type": "Alert",
+			"document_type": "Prepared Report",
+			"document_name": instance.name,
+			"link": f"/app/prepared-report/{instance.name}"
+		}).insert(ignore_permissions=True)
 	except Exception:
 		# we need to ensure that error gets stored
 		_save_error(instance, error=frappe.get_traceback(with_context=True))
@@ -137,8 +146,18 @@ def generate_report(prepared_report):
 	frappe.publish_realtime(
 		"report_generated",
 		{"report_name": instance.report_name, "name": instance.name},
-		user=frappe.session.user,
+		user=instance.owner,
 	)
+
+
+@frappe.whitelist()
+def get_prepared_report_status(name):
+    return frappe.db.get_value(
+        "Prepared Report",
+        name,
+        ["status", "report_end_time"],
+        as_dict=True
+    )
 
 
 @dangerously_reconnect_on_connection_abort

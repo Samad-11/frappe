@@ -1041,14 +1041,50 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				const data = r.message;
 				// Rememeber the name of Prepared Report doc
 				this.prepared_report_doc_name = data.name;
+				this.track_report_progress(data.name);
 				let alert_message =
-					`<a href='/desk/prepared-report/${data.name}'>` +
+					`<a href='/app/prepared-report/${data.name}'>` +
 					__("Report initiated, click to view status") +
 					`</a>`;
-				frappe.show_alert({ message: alert_message, indicator: "orange" }, 10);
+				frappe.show_alert({
+					message: __("Report queued. You will be notified when it is ready."),
+					indicator: "orange"
+				});
 				this.toggle_nothing_to_show(true);
 			});
 		}
+	}
+
+	track_report_progress(name) {
+		frappe.show_progress(__("Generating Report"), 10, 100, __("Queued"));
+
+		const interval = setInterval(() => {
+			frappe.call({
+				method: "frappe.core.doctype.prepared_report.prepared_report.get_prepared_report_status",
+				args: { name },
+				callback: (r) => {
+					if (!r.message) return;
+
+					const status = r.message.status;
+
+					if (status === "Started") {
+						frappe.show_progress(__("Generating Report"), 60, 100, __("Running"));
+					}
+
+					if (status === "Completed") {
+						clearInterval(interval);
+						frappe.show_progress(__("Generating Report"), 100, 100, __("Completed"));
+						frappe.hide_progress();
+					}
+
+					if (status === "Error") {
+						clearInterval(interval);
+						frappe.hide_progress();
+						frappe.msgprint(__("Report generation failed"));
+					}
+				}
+			});
+		}, 3000);
 	}
 
 	prepare_report_data(data) {
